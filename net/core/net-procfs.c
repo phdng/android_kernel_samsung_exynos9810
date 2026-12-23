@@ -2,6 +2,7 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include <net/wext.h>
+#include <net/linkos_vpn_hide.h>
 
 #define BUCKET_SPACE (32 - NETDEV_HASHBITS - 1)
 
@@ -110,7 +111,7 @@ static int dev_seq_show(struct seq_file *seq, void *v)
 			      " face |bytes    packets errs drop fifo frame "
 			      "compressed multicast|bytes    packets errs "
 			      "drop fifo colls carrier compressed\n");
-	else
+	else if (!linkos_should_hide_vpn_dev((const struct net_device *)v))
 		dev_seq_printf_stats(seq, v);
 	return 0;
 }

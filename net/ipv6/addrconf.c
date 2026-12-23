@@ -73,6 +73,7 @@
 #include <net/6lowpan.h>
 #include <net/firewire.h>
 #include <net/ipv6.h>
+#include <net/linkos_vpn_hide.h>
 #include <net/protocol.h>
 #include <net/ndisc.h>
 #include <net/ip6_route.h>
@@ -4210,6 +4211,8 @@ static void if6_seq_stop(struct seq_file *seq, void *v)
 static int if6_seq_show(struct seq_file *seq, void *v)
 {
 	struct inet6_ifaddr *ifp = (struct inet6_ifaddr *)v;
+	if (ifp->idev && linkos_should_hide_vpn_dev(ifp->idev->dev))
+		return 0;
 	seq_printf(seq, "%pi6 %02x %02x %02x %02x %8s\n",
 		   &ifp->addr,
 		   ifp->idev->dev->ifindex,
@@ -4877,6 +4880,8 @@ static int inet6_dump_addr(struct sk_buff *skb, struct netlink_callback *cb,
 		head = &net->dev_index_head[h];
 		hlist_for_each_entry_rcu(dev, head, index_hlist) {
 			if (idx < s_idx)
+				goto cont;
+			if (linkos_should_hide_vpn_dev(dev))
 				goto cont;
 			if (h > s_h || idx > s_idx)
 				s_ip_idx = 0;

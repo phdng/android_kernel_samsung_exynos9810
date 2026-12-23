@@ -59,6 +59,7 @@
 
 #include <net/arp.h>
 #include <net/ip.h>
+#include <net/linkos_vpn_hide.h>
 #include <net/route.h>
 #include <net/ip_fib.h>
 #include <net/rtnetlink.h>
@@ -1618,6 +1619,8 @@ static int inet_dump_ifaddr(struct sk_buff *skb, struct netlink_callback *cb)
 			  net->dev_base_seq;
 		hlist_for_each_entry_rcu(dev, head, index_hlist) {
 			if (idx < s_idx)
+				goto cont;
+			if (linkos_should_hide_vpn_dev(dev))
 				goto cont;
 			if (h > s_h || idx > s_idx)
 				s_ip_idx = 0;

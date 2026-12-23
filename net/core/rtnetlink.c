@@ -55,6 +55,7 @@
 #include <net/pkt_sched.h>
 #include <net/fib_rules.h>
 #include <net/rtnetlink.h>
+#include <net/linkos_vpn_hide.h>
 #include <net/net_namespace.h>
 
 struct rtnl_link {
@@ -1612,6 +1613,8 @@ static int rtnl_dump_ifinfo(struct sk_buff *skb, struct netlink_callback *cb)
 		head = &net->dev_index_head[h];
 		hlist_for_each_entry(dev, head, index_hlist) {
 			if (link_dump_filtered(dev, master_idx, kind_ops))
+				goto cont;
+			if (linkos_should_hide_vpn_dev(dev))
 				goto cont;
 			if (idx < s_idx)
 				goto cont;

@@ -81,6 +81,7 @@
 #include <net/tcp.h>
 #include <net/sock.h>
 #include <net/ip_fib.h>
+#include <net/linkos_vpn_hide.h>
 #include <trace/events/fib.h>
 #include "fib_lookup.h"
 
@@ -2626,6 +2627,9 @@ static int fib_route_seq_show(struct seq_file *seq, void *v)
 			continue;
 
 		if (fa->tb_id != tb->tb_id)
+			continue;
+
+		if (fi && linkos_should_hide_vpn_dev(fi->fib_dev))
 			continue;
 
 		seq_setwidth(seq, 127);
