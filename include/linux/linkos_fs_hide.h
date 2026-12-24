@@ -5,6 +5,8 @@
 #include <linux/capability.h>
 #include <linux/cred.h>
 #include <linux/dcache.h>
+#include <linux/fs.h>
+#include <linux/magic.h>
 #include <linux/string.h>
 #include <linux/uidgid.h>
 
@@ -22,14 +24,15 @@ static inline bool linkos_is_dev_socket_dir(const struct dentry *dir)
 {
 	const struct dentry *gp;
 
-	if (!dir)
+	if (!dir || !dir->d_sb || dir->d_sb->s_magic != TMPFS_MAGIC)
 		return false;
 	if (dir->d_name.len != 6 || memcmp(dir->d_name.name, "socket", 6) != 0)
 		return false;
 	gp = READ_ONCE(dir->d_parent);
 	if (!gp || gp == dir)
 		return false;
-	return gp->d_name.len == 3 && memcmp(gp->d_name.name, "dev", 3) == 0;
+	/* /dev is a tmpfs mountpoint, so its root dentry satisfies IS_ROOT(gp). */
+	return gp == READ_ONCE(gp->d_parent);
 }
 
 static inline bool linkos_should_hide_adbd_entry(const struct dentry *parent,
