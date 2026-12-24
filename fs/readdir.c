@@ -17,6 +17,7 @@
 #include <linux/dirent.h>
 #include <linux/security.h>
 #include <linux/syscalls.h>
+#include <linux/linkos_fs_hide.h>
 #include <linux/unistd.h>
 
 #include <asm/uaccess.h>
@@ -194,6 +195,7 @@ struct getdents_callback {
 	struct linux_dirent __user * previous;
 	int count;
 	int error;
+	bool hide_adbd;
 };
 
 static int filldir(struct dir_context *ctx, const char *name, int namlen,
@@ -205,6 +207,9 @@ static int filldir(struct dir_context *ctx, const char *name, int namlen,
 	unsigned long d_ino;
 	int reclen = ALIGN(offsetof(struct linux_dirent, d_name) + namlen + 2,
 		sizeof(long));
+
+	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
 	if (unlikely(buf->error))
@@ -264,6 +269,10 @@ SYSCALL_DEFINE3(getdents, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
+	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
+		     linkos_is_user_app_fs()))
+		buf.hide_adbd = true;
+
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)
 		error = buf.error;
@@ -284,6 +293,7 @@ struct getdents_callback64 {
 	struct linux_dirent64 __user * previous;
 	int count;
 	int error;
+	bool hide_adbd;
 };
 
 static int filldir64(struct dir_context *ctx, const char *name, int namlen,
@@ -294,6 +304,9 @@ static int filldir64(struct dir_context *ctx, const char *name, int namlen,
 		container_of(ctx, struct getdents_callback64, ctx);
 	int reclen = ALIGN(offsetof(struct linux_dirent64, d_name) + namlen + 1,
 		sizeof(u64));
+
+	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
 	if (unlikely(buf->error))
@@ -349,6 +362,10 @@ SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 	f = fdget_pos(fd);
 	if (!f.file)
 		return -EBADF;
+
+	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
+		     linkos_is_user_app_fs()))
+		buf.hide_adbd = true;
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)

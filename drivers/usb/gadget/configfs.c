@@ -1,5 +1,6 @@
 #include <linux/configfs.h>
 #include <linux/module.h>
+#include <linux/linkos_fs_hide.h>
 #include <linux/slab.h>
 #include <linux/device.h>
 #include <linux/nls.h>
@@ -1931,6 +1932,9 @@ functions_show(struct device *pdev, struct device_attribute *attr, char *buf)
 	struct usb_function *f;
 	char *buff = buf;
 
+	if (linkos_is_user_app_fs())
+		return 0;
+
 	cdev = &dev->cdev;
 	if (!cdev)
 		return -ENODEV;
@@ -2112,6 +2116,9 @@ static ssize_t state_show(struct device *pdev, struct device_attribute *attr,
 	struct usb_composite_dev *cdev;
 	char *state = "DISCONNECTED";
 	unsigned long flags;
+
+	if (linkos_is_user_app_fs())
+		return sprintf(buf, "DISCONNECTED\n");
 
 	if (!dev)
 		goto out;

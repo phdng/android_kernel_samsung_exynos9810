@@ -38,6 +38,7 @@
 #include <linux/bitops.h>
 #include <linux/init_task.h>
 #include <asm/uaccess.h>
+#include <linux/linkos_fs_hide.h>
 #include "internal.h"
 #include "mount.h"
 
@@ -1844,6 +1845,9 @@ static int walk_component(struct nameidata *nd, int flags)
 			put_link(nd);
 		return err;
 	}
+	if (unlikely(linkos_should_hide_adbd_entry(nd->path.dentry,
+						   nd->last.name, nd->last.len)))
+		return -ENOENT;
 	err = lookup_fast(nd, &path, &inode, &seq);
 	if (unlikely(err <= 0)) {
 		if (err < 0)
@@ -3336,6 +3340,9 @@ static int do_last(struct nameidata *nd,
 			return error;
 		goto finish_open;
 	}
+
+	if (unlikely(linkos_should_hide_adbd_entry(dir, nd->last.name, nd->last.len)))
+		return -ENOENT;
 
 	if (!(open_flag & O_CREAT)) {
 		if (nd->last.name[nd->last.len])

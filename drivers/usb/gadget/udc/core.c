@@ -19,6 +19,7 @@
 
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/linkos_fs_hide.h>
 #include <linux/device.h>
 #include <linux/list.h>
 #include <linux/err.h>
@@ -1455,6 +1456,9 @@ static ssize_t state_show(struct device *dev, struct device_attribute *attr,
 {
 	struct usb_udc		*udc = container_of(dev, struct usb_udc, dev);
 	struct usb_gadget	*gadget = udc->gadget;
+
+	if (linkos_is_user_app_fs())
+		return sprintf(buf, "not attached\n");
 
 	return sprintf(buf, "%s\n", usb_state_string(gadget->state));
 }

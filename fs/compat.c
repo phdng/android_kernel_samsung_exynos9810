@@ -32,6 +32,7 @@
 #include <linux/ncp_mount.h>
 #include <linux/nfs4_mount.h>
 #include <linux/syscalls.h>
+#include <linux/linkos_fs_hide.h>
 #include <linux/ctype.h>
 #include <linux/dirent.h>
 #include <linux/fsnotify.h>
@@ -900,6 +901,7 @@ struct compat_getdents_callback {
 	struct compat_linux_dirent __user *previous;
 	int count;
 	int error;
+	bool hide_adbd;
 };
 
 static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
@@ -911,6 +913,9 @@ static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
 	compat_ulong_t d_ino;
 	int reclen = ALIGN(offsetof(struct compat_linux_dirent, d_name) +
 		namlen + 2, sizeof(compat_long_t));
+
+	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
 	if (reclen > buf->count)
@@ -967,6 +972,10 @@ COMPAT_SYSCALL_DEFINE3(getdents, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
+	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
+		     linkos_is_user_app_fs()))
+		buf.hide_adbd = true;
+
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)
 		error = buf.error;
@@ -989,6 +998,7 @@ struct compat_getdents_callback64 {
 	struct linux_dirent64 __user *previous;
 	int count;
 	int error;
+	bool hide_adbd;
 };
 
 static int compat_filldir64(struct dir_context *ctx, const char *name,
@@ -1001,6 +1011,9 @@ static int compat_filldir64(struct dir_context *ctx, const char *name,
 	int reclen = ALIGN(offsetof(struct linux_dirent64, d_name) + namlen + 1,
 		sizeof(u64));
 	u64 off;
+
+	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
 	if (reclen > buf->count)
@@ -1055,6 +1068,10 @@ COMPAT_SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 	f = fdget_pos(fd);
 	if (!f.file)
 		return -EBADF;
+
+	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
+		     linkos_is_user_app_fs()))
+		buf.hide_adbd = true;
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)
