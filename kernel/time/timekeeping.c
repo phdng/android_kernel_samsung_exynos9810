@@ -13,6 +13,7 @@
 #include <linux/interrupt.h>
 #include <linux/percpu.h>
 #include <linux/init.h>
+#include <linux/random.h>
 #include <linux/mm.h>
 #include <linux/sched.h>
 #include <linux/sched/loadavg.h>
@@ -2402,3 +2403,51 @@ void xtime_update(unsigned long ticks)
 	write_sequnlock(&jiffies_lock);
 	update_wall_time();
 }
+
+/*
+ * LinkOS: inject a random 1-5 day (86400..432000s) boot-time offset once at
+ * late boot by advancing tk->offs_boot only. CLOCK_REALTIME (xtime) and
+ * CLOCK_MONOTONIC remain untouched so wall clock, schedulers, watchdogs, and
+ * futexes are unaffected, while /proc/uptime, /proc/stat btime, sysinfo(),
+ * clock_gettime(CLOCK_BOOTTIME), and SystemClock.elapsedRealtime() stay 100%
+ * synchronized across kernel, system_server, and all apps.
+ */
+unsigned long linkos_uptime_offset_sec;
+EXPORT_SYMBOL_GPL(linkos_uptime_offset_sec);
+
+static int __init linkos_uptime_boot_offset_init(void)
+{
+	struct timekeeper *tk = &tk_core.timekeeper;
+	struct timespec64 delta;
+	unsigned long flags;
+	u32 rnd_sec;
+	u32 rnd_nsec;
+	u64 sec;
+
+	rnd_sec = get_random_u32() ^ (u32)ktime_get_real_ns() ^
+		  (u32)(ktime_get_ns() >> 8);
+	rnd_nsec = get_random_u32();
+
+	/* Random between 1 day (86400s) and 5 days (432000s) */
+	sec = 86400ULL + (rnd_sec % (4ULL * 86400ULL));
+	delta.tv_sec = (time64_t)sec;
+	delta.tv_nsec = (long)((rnd_nsec % 1000000U) * 1000U);
+
+	raw_spin_lock_irqsave(&timekeeper_lock, flags);
+	write_seqcount_begin(&tk_core.seq);
+
+	timekeeping_forward_now(tk);
+	tk_update_sleep_time(tk, timespec64_to_ktime(delta));
+	timekeeping_update(tk, TK_MIRROR);
+
+	write_seqcount_end(&tk_core.seq);
+	raw_spin_unlock_irqrestore(&timekeeper_lock, flags);
+
+	linkos_uptime_offset_sec = (unsigned long)sec;
+	clock_was_set();
+
+	pr_info("linkos_uptime: applied boot offset +%lu s\n",
+		linkos_uptime_offset_sec);
+	return 0;
+}
+late_initcall_sync(linkos_uptime_boot_offset_init);
