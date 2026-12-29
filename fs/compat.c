@@ -902,6 +902,7 @@ struct compat_getdents_callback {
 	int count;
 	int error;
 	bool hide_adbd;
+	bool hide_prop_shadow;
 };
 
 static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
@@ -915,6 +916,8 @@ static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
 		namlen + 2, sizeof(compat_long_t));
 
 	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
+	if (unlikely(buf->hide_prop_shadow && linkos_is_hidden_prop_readdir_name(name, namlen)))
 		return 0;
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
@@ -972,9 +975,12 @@ COMPAT_SYSCALL_DEFINE3(getdents, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
-	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
-		     linkos_is_user_app_fs()))
-		buf.hide_adbd = true;
+	if (unlikely(linkos_is_user_app_fs())) {
+		if (linkos_is_dev_socket_dir(f.file->f_path.dentry))
+			buf.hide_adbd = true;
+		else if (linkos_is_dev_props_dir(f.file->f_path.dentry))
+			buf.hide_prop_shadow = true;
+	}
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)
@@ -999,6 +1005,7 @@ struct compat_getdents_callback64 {
 	int count;
 	int error;
 	bool hide_adbd;
+	bool hide_prop_shadow;
 };
 
 static int compat_filldir64(struct dir_context *ctx, const char *name,
@@ -1013,6 +1020,8 @@ static int compat_filldir64(struct dir_context *ctx, const char *name,
 	u64 off;
 
 	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
+	if (unlikely(buf->hide_prop_shadow && linkos_is_hidden_prop_readdir_name(name, namlen)))
 		return 0;
 
 	buf->error = -EINVAL;	/* only used if we fail.. */
@@ -1069,9 +1078,12 @@ COMPAT_SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
-	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
-		     linkos_is_user_app_fs()))
-		buf.hide_adbd = true;
+	if (unlikely(linkos_is_user_app_fs())) {
+		if (linkos_is_dev_socket_dir(f.file->f_path.dentry))
+			buf.hide_adbd = true;
+		else if (linkos_is_dev_props_dir(f.file->f_path.dentry))
+			buf.hide_prop_shadow = true;
+	}
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)

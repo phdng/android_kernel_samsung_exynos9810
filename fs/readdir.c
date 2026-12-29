@@ -196,6 +196,7 @@ struct getdents_callback {
 	int count;
 	int error;
 	bool hide_adbd;
+	bool hide_prop_shadow;
 };
 
 static int filldir(struct dir_context *ctx, const char *name, int namlen,
@@ -209,6 +210,8 @@ static int filldir(struct dir_context *ctx, const char *name, int namlen,
 		sizeof(long));
 
 	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
+	if (unlikely(buf->hide_prop_shadow && linkos_is_hidden_prop_readdir_name(name, namlen)))
 		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
@@ -269,9 +272,12 @@ SYSCALL_DEFINE3(getdents, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
-	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
-		     linkos_is_user_app_fs()))
-		buf.hide_adbd = true;
+	if (unlikely(linkos_is_user_app_fs())) {
+		if (linkos_is_dev_socket_dir(f.file->f_path.dentry))
+			buf.hide_adbd = true;
+		else if (linkos_is_dev_props_dir(f.file->f_path.dentry))
+			buf.hide_prop_shadow = true;
+	}
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)
@@ -294,6 +300,7 @@ struct getdents_callback64 {
 	int count;
 	int error;
 	bool hide_adbd;
+	bool hide_prop_shadow;
 };
 
 static int filldir64(struct dir_context *ctx, const char *name, int namlen,
@@ -306,6 +313,8 @@ static int filldir64(struct dir_context *ctx, const char *name, int namlen,
 		sizeof(u64));
 
 	if (unlikely(buf->hide_adbd && namlen == 4 && memcmp(name, "adbd", 4) == 0))
+		return 0;
+	if (unlikely(buf->hide_prop_shadow && linkos_is_hidden_prop_readdir_name(name, namlen)))
 		return 0;
 
 	buf->error = verify_dirent_name(name, namlen);
@@ -363,9 +372,12 @@ SYSCALL_DEFINE3(getdents64, unsigned int, fd,
 	if (!f.file)
 		return -EBADF;
 
-	if (unlikely(linkos_is_dev_socket_dir(f.file->f_path.dentry) &&
-		     linkos_is_user_app_fs()))
-		buf.hide_adbd = true;
+	if (unlikely(linkos_is_user_app_fs())) {
+		if (linkos_is_dev_socket_dir(f.file->f_path.dentry))
+			buf.hide_adbd = true;
+		else if (linkos_is_dev_props_dir(f.file->f_path.dentry))
+			buf.hide_prop_shadow = true;
+	}
 
 	error = iterate_dir(f.file, &buf.ctx);
 	if (error >= 0)

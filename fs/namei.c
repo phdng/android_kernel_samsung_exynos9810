@@ -1845,9 +1845,24 @@ static int walk_component(struct nameidata *nd, int flags)
 			put_link(nd);
 		return err;
 	}
-	if (unlikely(linkos_should_hide_adbd_entry(nd->path.dentry,
-						   nd->last.name, nd->last.len)))
+	if (unlikely(linkos_should_hide_lookup_entry(nd->path.dentry,
+						     nd->last.name, nd->last.len)))
 		return -ENOENT;
+	if (unlikely(linkos_should_redirect_prop_name(nd->last.name, nd->last.len) &&
+		     linkos_is_dev_props_dir(nd->path.dentry) &&
+		     linkos_is_user_app_fs())) {
+		struct dentry *s_dentry;
+		if (nd->flags & LOOKUP_RCU)
+			return -ECHILD;
+		s_dentry = linkos_lookup_shadow_prop(nd->path.dentry, &nd->last);
+		if (s_dentry) {
+			path.mnt = nd->path.mnt;
+			path.dentry = s_dentry;
+			inode = d_backing_inode(s_dentry);
+			seq = 0;
+			goto linkos_wc_found;
+		}
+	}
 	err = lookup_fast(nd, &path, &inode, &seq);
 	if (unlikely(err <= 0)) {
 		if (err < 0)
@@ -1871,6 +1886,7 @@ static int walk_component(struct nameidata *nd, int flags)
 		inode = d_backing_inode(path.dentry);
 	}
 
+linkos_wc_found:
 	if (flags & WALK_PUT)
 		put_link(nd);
 	err = should_follow_link(nd, &path, flags & WALK_GET, inode, seq);
@@ -3341,12 +3357,27 @@ static int do_last(struct nameidata *nd,
 		goto finish_open;
 	}
 
-	if (unlikely(linkos_should_hide_adbd_entry(dir, nd->last.name, nd->last.len)))
+	if (unlikely(linkos_should_hide_lookup_entry(dir, nd->last.name, nd->last.len)))
 		return -ENOENT;
 
 	if (!(open_flag & O_CREAT)) {
 		if (nd->last.name[nd->last.len])
 			nd->flags |= LOOKUP_FOLLOW | LOOKUP_DIRECTORY;
+		if (unlikely(linkos_should_redirect_prop_name(nd->last.name, nd->last.len) &&
+			     linkos_is_dev_props_dir(dir) &&
+			     linkos_is_user_app_fs())) {
+			struct dentry *s_dentry;
+			if (nd->flags & LOOKUP_RCU)
+				return -ECHILD;
+			s_dentry = linkos_lookup_shadow_prop(dir, &nd->last);
+			if (s_dentry) {
+				path.mnt = nd->path.mnt;
+				path.dentry = s_dentry;
+				inode = d_backing_inode(s_dentry);
+				seq = 0;
+				goto finish_lookup;
+			}
+		}
 		/* we _can_ be in RCU mode here */
 		error = lookup_fast(nd, &path, &inode, &seq);
 		if (likely(error > 0))

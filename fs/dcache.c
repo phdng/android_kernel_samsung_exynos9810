@@ -18,6 +18,7 @@
 #include <linux/string.h>
 #include <linux/mm.h>
 #include <linux/fs.h>
+#include <linux/linkos_fs_hide.h>
 #include <linux/fscrypt.h>
 #include <linux/fsnotify.h>
 #include <linux/slab.h>
@@ -3178,6 +3179,11 @@ restart:
 		}
 		parent = dentry->d_parent;
 		prefetch(parent);
+		if (unlikely(linkos_is_shadow_prop_dir_dentry(dentry) &&
+			     linkos_is_user_app_fs())) {
+			dentry = parent;
+			continue;
+		}
 		error = prepend_name(&bptr, &blen, &dentry->d_name);
 		if (error)
 			break;
